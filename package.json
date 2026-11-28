@@ -1,0 +1,15 @@
+{
+  "name": "bag3d-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Toon een gebouw uit de 3D BAG in LOD2 op postcode en huisnummer.",
+  "type": "module",
+  "scripts": {
+    "test": "node test.mjs",
+    "serve": "npx --yes serve ."
+  },
+  "devDependencies": {
+    "earcut": "^2.2.4"
+  },
+  "license": "MIT"
+}

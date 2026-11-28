@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D BAG Viewer — gebouw op adres in LOD2 bekijken</title>
+<meta name="description" content="Vul een postcode en huisnummer in en bekijk het gebouw in 3D, opgebouwd uit de officiële BAG en 3D BAG van het Kadaster en de TU Delft. Gratis, zonder account.">
+<link rel="canonical" href="https://romain974.github.io/bag3d-viewer/">
+<style>
+  :root {
+    --bg: #f8fafc; --card: #fff; --line: #e2e8f0; --text: #0f172a;
+    --text2: #64748b; --accent: #0f172a; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header { padding: 30px 0 18px; }
+  h1 { font-size: 1.6rem; margin: 0 0 8px; }
+  .sub { color: var(--text2); margin: 0; max-width: 68ch; }
+  form {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 16px; margin: 18px 0;
+  }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: .8rem; font-weight: 600; color: var(--text2); }
+  input {
+    font: inherit; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff; color: var(--text); min-width: 140px;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button {
+    font: inherit; font-weight: 650; padding: 11px 20px; border: 0; border-radius: 8px;
+    background: var(--accent); color: #fff; cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: progress; }
+  .hint { font-size: .82rem; color: var(--text2); margin: 0 0 18px; }
+  .kader {
+    position: relative; background: #eef2f7; border: 1px solid var(--line);
+    border-radius: var(--radius); overflow: hidden; height: 62vh; min-height: 360px;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  .status {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 20px; font-size: .92rem; font-weight: 600; color: var(--text2);
+    background: #eef2f7;
+  }
+  .status[hidden] { display: none; }
+  .status.is-fout { color: #b91c1c; }
+  .legenda {
+    position: absolute; bottom: 10px; left: 10px; display: flex; gap: 14px; flex-wrap: wrap;
+    background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: 10px;
+    padding: 7px 12px; font-size: .74rem; font-weight: 600; color: var(--text2);
+  }
+  .legenda[hidden] { display: none; }
+  .legenda i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .uitkomst { margin: 14px 0 0; font-size: .9rem; }
+  .uitkomst strong { font-weight: 700; }
+  .bron { font-size: .78rem; color: var(--text2); margin: 10px 0 0; }
+  .cta {
+    margin: 26px 0; padding: 20px; background: var(--card);
+    border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius);
+  }
+  .cta p { margin: 0 0 12px; }
+  .cta a.knop {
+    display: inline-block; background: var(--accent); color: #fff; text-decoration: none;
+    font-weight: 650; padding: 11px 20px; border-radius: 8px;
+  }
+  footer { border-top: 1px solid var(--line); margin-top: 34px; padding: 20px 0 40px; font-size: .82rem; color: var(--text2); }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>3D BAG Viewer</h1>
+    <p class="sub">
+      Vul een postcode en huisnummer in en bekijk het gebouw in 3D. De vorm komt rechtstreeks uit de
+      officiële BAG en 3D BAG van het Kadaster en de TU Delft — geen account, geen installatie.
+    </p>
+  </header>
+
+  <form id="zoek">
+    <label>Postcode
+      <input id="postcode" name="postcode" placeholder="3813 KT" autocomplete="postal-code" maxlength="7" required>
+    </label>
+    <label>Huisnummer
+      <input id="huisnummer" name="huisnummer" placeholder="8" inputmode="numeric" maxlength="6" required>
+    </label>
+    <button id="knop" type="submit">Toon gebouw</button>
+  </form>
+
+  <p class="hint">Bijvoorbeeld 3813 KT 8 in Amersfoort, of 3524 TR 12 in Utrecht.</p>
+
+  <div class="kader">
+    <canvas id="doek"></canvas>
+    <p class="status" id="status">Vul een adres in om te beginnen.</p>
+    <div class="legenda" id="legenda" hidden>
+      <span><i style="background:#c2410c"></i>Dak</span>
+      <span><i style="background:#cbd5e1"></i>Gevel</span>
+      <span><i style="background:#94a3b8"></i>Grond</span>
+    </div>
+  </div>
+
+  <p class="uitkomst" id="uitkomst"></p>
+  <p class="bron">
+    Bron: Kadaster (BAG) en 3D BAG (TU Delft), beschikbaar onder CC-BY 4.0.
+    De adressen komen uit de PDOK Locatieserver.
+  </p>
+
+  <section class="cta">
+    <p>
+      <strong>Wil je ook de oppervlakte, de helling en de kosten van je dak weten?</strong>
+      Op dakberekenen.nl meet de gratis 3D-dakscan elk dakvlak apart, met de kostenraming voor 2026
+      en de ISDE-subsidie erbij.
+    </p>
+    <a class="knop" href="https://dakberekenen.nl/">Naar dakberekenen.nl</a>
+  </section>
+
+  <footer>
+    <p>
+      Deze viewer toont alleen de vorm van het gebouw. Voor een dakberekening per vlak gebruik je
+      <a href="https://dakberekenen.nl/">dakberekenen.nl</a>.
+      Bronvermelding verplicht bij hergebruik: Kadaster (BAG) &amp; 3D BAG (TU Delft), CC-BY 4.0.
+    </p>
+  </footer>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import earcut from 'https://cdn.jsdelivr.net/npm/earcut@2.2.4/+esm'
+import { bouwGeometrie, haalPand, zoekAdres } from './bag3d.mjs'
+
+const $ = (id) => document.getElementById(id)
+const doek = $('doek')
+const status = $('status')
+const legenda = $('legenda')
+const uitkomst = $('uitkomst')
+const knop = $('knop')
+
+// ── Scene ──────────────────────────────────────────────────────────────────
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0xeef2f7)
+const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 5000)
+const renderer = new THREE.WebGLRenderer({ canvas: doek, antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.enableDamping = true
+controls.maxPolarAngle = Math.PI / 2.05
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.6))
+const zon = new THREE.DirectionalLight(0xffffff, 1.7)
+zon.position.set(-40, 70, 30)
+scene.add(zon)
+
+new ResizeObserver(() => {
+  const b = doek.parentElement.getBoundingClientRect()
+  renderer.setSize(b.width, b.height, false)
+  camera.aspect = b.width / b.height
+  camera.updateProjectionMatrix()
+}).observe(doek.parentElement)
+
+let huidig = null
+
+;(function teken() {
+  controls.update()
+  renderer.render(scene, camera)
+  requestAnimationFrame(teken)
+})()
+
+// ── Gebouw tonen ───────────────────────────────────────────────────────────
+function toon(info) {
+  if (huidig) {
+    scene.remove(huidig)
+    huidig.geometry.dispose()
+    huidig.material.dispose()
+    huidig = null
+  }
+
+  const geometrie = new THREE.BufferGeometry()
+  geometrie.setAttribute('position', new THREE.Float32BufferAttribute(info.posities, 3))
+  geometrie.setAttribute('color', new THREE.Float32BufferAttribute(info.kleuren, 3))
+  geometrie.computeVertexNormals()
+
+  const mesh = new THREE.Mesh(geometrie, new THREE.MeshLambertMaterial({ vertexColors: true }))
+  scene.add(mesh)
+  huidig = mesh
+
+  const bb = new THREE.Box3().setFromObject(mesh)
+  const omvang = bb.getSize(new THREE.Vector3())
+  const hart = bb.getCenter(new THREE.Vector3())
+  const afstand = Math.max(omvang.x, omvang.y, omvang.z) * 2.1
+
+  controls.target.copy(hart)
+  camera.position.set(hart.x - afstand * 0.7, hart.y + afstand * 0.6, hart.z + afstand * 0.7)
+  camera.near = Math.max(0.1, afstand / 100)
+  camera.far = afstand * 30
+  camera.updateProjectionMatrix()
+  controls.update()
+}
+
+// ── Formulier ──────────────────────────────────────────────────────────────
+$('zoek').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const postcode = $('postcode').value.trim()
+  const huisnummer = $('huisnummer').value.trim()
+  if (!postcode || !huisnummer) return
+
+  knop.disabled = true
+  uitkomst.textContent = ''
+  legenda.hidden = true
+  status.hidden = false
+  status.classList.remove('is-fout')
+  status.textContent = 'Adres opzoeken...'
+
+  try {
+    const adres = await zoekAdres(postcode, huisnummer)
+    if (!adres) {
+      status.classList.add('is-fout')
+      status.textContent = 'Dit adres is niet gevonden. Controleer de postcode en het huisnummer.'
+      return
+    }
+
+    status.textContent = 'Gebouw ophalen uit de 3D BAG...'
+    const pand = await haalPand(adres.x, adres.y)
+    if (!pand) {
+      status.classList.add('is-fout')
+      status.textContent = 'Voor dit adres zit geen 3D-model in de 3D BAG.'
+      return
+    }
+
+    const info = bouwGeometrie(pand.feature, pand.transform, earcut)
+    if (!info) {
+      status.classList.add('is-fout')
+      status.textContent = 'Dit pand heeft geen LOD2-geometrie om te tonen.'
+      return
+    }
+
+    toon(info)
+    status.hidden = true
+    legenda.hidden = false
+    // Alleen het adres dat de bezoeker zelf invoerde. Geen gegevens over het pand.
+    uitkomst.innerHTML = `<strong>${adres.naam}</strong>`
+  } catch (fout) {
+    status.classList.add('is-fout')
+    status.textContent = 'Er ging iets mis bij het ophalen. Probeer het opnieuw.'
+    console.error(fout)
+  } finally {
+    knop.disabled = false
+  }
+})
+</script>
+</body>
+</html>
