@@ -194,7 +194,14 @@ function toon(info) {
   geometrie.setAttribute('color', new THREE.Float32BufferAttribute(info.kleuren, 3))
   geometrie.computeVertexNormals()
 
-  const mesh = new THREE.Mesh(geometrie, new THREE.MeshLambertMaterial({ vertexColors: true }))
+  // CityJSON-ringen staan niet allemaal in dezelfde draairichting, dus de
+  // driehoeken wijzen niet automatisch naar buiten. DoubleSide tekent elk vlak
+  // van beide kanten en three.js draait de normaal om voor de belichting.
+  // Zonder dit verdwijnen er willekeurige vlakken zodra je het model draait.
+  const mesh = new THREE.Mesh(geometrie, new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide
+  }))
   scene.add(mesh)
   huidig = mesh
 
